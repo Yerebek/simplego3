@@ -4,7 +4,7 @@ import {
   proxyLtaEndpoint,
   type ApiRequest,
   type ApiResponse,
-} from './_lta.ts';
+} from './_lta.js';
 
 const SERVICE_NO_REGEX = /^[A-Za-z0-9]{1,10}$/;
 

@@ -5,7 +5,9 @@ import healthHandler from './api/health.ts';
 import busArrivalHandler from './api/busarrival.ts';
 import trafficIncidentsHandler from './api/trafficincidents.ts';
 import trainServiceAlertsHandler from './api/trainservicealerts.ts';
-import type { ApiRequest, ApiResponse } from './api/_lta.ts';
+import weatherHandler from './api/weather.ts';
+import onemapHandler from './api/onemap.ts';
+import type { ApiRequest, ApiResponse } from './api/_lta.js';
 
 function wrapHandler(
   handler: (req: ApiRequest, res: ApiResponse) => unknown | Promise<unknown>
@@ -25,6 +27,8 @@ async function startServer() {
   app.all('/api/traffic-incidents', wrapHandler(trafficIncidentsHandler));
   app.all('/api/trainservicealerts', wrapHandler(trainServiceAlertsHandler));
   app.all('/api/train-service-alerts', wrapHandler(trainServiceAlertsHandler));
+  app.all('/api/weather', wrapHandler(weatherHandler));
+  app.all('/api/onemap', wrapHandler(onemapHandler));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });

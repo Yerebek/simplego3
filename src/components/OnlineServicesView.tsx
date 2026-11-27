@@ -1,16 +1,29 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Search,
   ArrowRight,
   CheckCircle2,
   AlertCircle,
   HelpCircle,
+  Bus,
+  RefreshCw,
+  TrainFront,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   AppFeatureId,
   DISTANCE_FARE_BANDS,
   ScreenId,
 } from '../data/simplygoData';
+import {
+  BusArrivalService,
+  LtaFeedResult,
+  TrafficIncidentItem,
+  TrainServiceAlertData,
+  fetchBusArrival,
+  fetchTrafficIncidents,
+  fetchTrainServiceAlerts,
+} from '../lib/transitApi';
 import { ScreenBreadcrumb } from './ScreenBreadcrumb';
 
 interface OnlineServicesViewProps {
@@ -61,6 +74,52 @@ export function OnlineServicesView({ onNavigate }: OnlineServicesViewProps) {
   const [statusResult, setStatusResult] = useState<
     (typeof STATUS_RECORDS)[string] | null
   >(STATUS_RECORDS['SG-2026-88412']);
+
+  const [busStopCode, setBusStopCode] = useState<string>('83139');
+  const [busServiceNo, setBusServiceNo] = useState<string>('7');
+  const [busError, setBusError] = useState<string | null>(null);
+  const [busLoading, setBusLoading] = useState<boolean>(false);
+  const [busFeed, setBusFeed] =
+    useState<LtaFeedResult<BusArrivalService[]> | null>(null);
+  const [trafficFeed, setTrafficFeed] =
+    useState<LtaFeedResult<TrafficIncidentItem[]> | null>(null);
+  const [trainFeed, setTrainFeed] =
+    useState<LtaFeedResult<TrainServiceAlertData> | null>(null);
+  const [networkLoading, setNetworkLoading] = useState<boolean>(false);
+
+  const loadLtaNetwork = async () => {
+    setNetworkLoading(true);
+    const [tRes, rRes] = await Promise.all([
+      fetchTrafficIncidents(),
+      fetchTrainServiceAlerts(),
+    ]);
+    setTrafficFeed(tRes);
+    setTrainFeed(rRes);
+    setNetworkLoading(false);
+  };
+
+  useEffect(() => {
+    void loadLtaNetwork();
+  }, []);
+
+  const handleBusCheck = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const stop = busStopCode.trim();
+    const svc = busServiceNo.trim();
+    if (!/^\d{5}$/.test(stop)) {
+      setBusError('Enter a valid 5-digit Singapore bus stop code (e.g. 83139).');
+      return;
+    }
+    if (svc && !/^[A-Za-z0-9]{1,10}$/.test(svc)) {
+      setBusError('Service number must contain letters or numbers only (e.g. 7).');
+      return;
+    }
+    setBusError(null);
+    setBusLoading(true);
+    const res = await fetchBusArrival(stop, svc || undefined);
+    setBusFeed(res);
+    setBusLoading(false);
+  };
 
   const matchedBand =
     DISTANCE_FARE_BANDS.find((b) => distanceKm <= b.maxKm) ??
@@ -390,6 +449,198 @@ export function OnlineServicesView({ onNavigate }: OnlineServicesViewProps) {
                   <ArrowRight className="w-4 h-4 text-[#316aa1]" />
                 </button>
               ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Live LTA DataMall Bus Arrival, Traffic & Train Status */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+            <div>
+              <p className="text-xs font-semibold text-[#3f84c5]">
+                LTA DataMall Live Connection
+              </p>
+              <h2 className="text-xl font-bold text-[#142333] mt-0.5">
+                Live Bus Arrivals, Traffic Incidents & Train Alerts
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadLtaNetwork()}
+              disabled={networkLoading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-200 hover:border-[#316aa1] rounded-lg text-xs font-semibold text-[#142333] hover:text-[#316aa1] transition-colors cursor-pointer self-start sm:self-auto"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${networkLoading ? 'animate-spin' : ''}`}
+              />
+              <span>{networkLoading ? 'Refreshing...' : 'Refresh LTA Feed'}</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Bus Arrival Lookup */}
+            <div className="lg:col-span-5 space-y-4">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#142333]">
+                <Bus className="w-4 h-4 text-[#316aa1]" />
+                <span>Bus Arrival Checker</span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: '83139 · Eunos Int (Svc 7)', stop: '83139', svc: '7' },
+                  { label: '01012 · Victoria St (Svc 7)', stop: '01012', svc: '7' },
+                  { label: '09047 · Orchard Stn', stop: '09047', svc: '' },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setBusStopCode(preset.stop);
+                      setBusServiceNo(preset.svc);
+                      setBusError(null);
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-[#ebf2f9] hover:bg-[#dce8f5] text-xs font-semibold text-[#316aa1] cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <form onSubmit={handleBusCheck} className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={5}
+                  value={busStopCode}
+                  onChange={(e) => {
+                    setBusStopCode(e.target.value);
+                    if (busError) setBusError(null);
+                  }}
+                  placeholder="BusStopCode (83139)"
+                  className="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono tabular-nums focus:outline-none focus:border-[#316aa1]"
+                  aria-label="Bus Stop Code"
+                />
+                <input
+                  type="text"
+                  maxLength={8}
+                  value={busServiceNo}
+                  onChange={(e) => {
+                    setBusServiceNo(e.target.value);
+                    if (busError) setBusError(null);
+                  }}
+                  placeholder="ServiceNo (e.g. 7)"
+                  className="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:border-[#316aa1]"
+                  aria-label="Bus Service Number"
+                />
+                <button
+                  type="submit"
+                  disabled={busLoading}
+                  className="px-4 py-2 bg-[#316aa1] hover:bg-[#255582] text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {busLoading ? '...' : 'Go'}
+                </button>
+              </form>
+
+              {busError && (
+                <p className="text-xs text-red-700 font-medium">{busError}</p>
+              )}
+
+              {busFeed && !busLoading && (
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+                  {!busFeed.ok ? (
+                    <p className="text-slate-700">{busFeed.errorMessage}</p>
+                  ) : (busFeed.data?.length ?? 0) === 0 ? (
+                    <p className="text-slate-600">
+                      No upcoming buses returned for stop {busStopCode}.
+                    </p>
+                  ) : (
+                    busFeed.data!.map((svc) => {
+                      const etaMin = (iso?: string) => {
+                        if (!iso) return '—';
+                        const mins = Math.round(
+                          (new Date(iso).getTime() - Date.now()) / 60_000
+                        );
+                        if (Number.isNaN(mins)) return '—';
+                        return mins <= 1 ? 'Arr' : `${mins} min`;
+                      };
+                      return (
+                        <div
+                          key={svc.ServiceNo}
+                          className="flex items-center justify-between gap-3 py-1 border-b border-slate-200/70 last:border-b-0"
+                        >
+                          <span className="font-mono font-bold text-sm text-[#142333]">
+                            Service {svc.ServiceNo}
+                          </span>
+                          <span className="font-mono font-semibold text-[#316aa1] tabular-nums">
+                            Next: {etaMin(svc.NextBus?.EstimatedArrival)} · 2nd:{' '}
+                            {etaMin(svc.NextBus2?.EstimatedArrival)}
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Train Service Alerts + Road Traffic Incidents */}
+            <div className="lg:col-span-7 space-y-4">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#142333]">
+                <TrainFront className="w-4 h-4 text-[#316aa1]" />
+                <span>MRT / LRT Service Alerts & Road Traffic</span>
+              </div>
+
+              {trainFeed?.needsKey || trafficFeed?.needsKey ? (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1.5">
+                  <div className="flex items-center gap-2 font-bold">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>LTA DataMall Key Required</span>
+                  </div>
+                  <p>
+                    Configure <span className="font-mono font-semibold">LTA_ACCOUNT_KEY</span> in your deployment environment variables to stream live Traffic Incidents and Train Service Alerts.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div
+                    className={`p-3.5 rounded-xl border text-xs ${
+                      trainFeed?.data &&
+                      (trainFeed.data.Status === 2 ||
+                        trainFeed.data.AffectedSegments.length > 0)
+                        ? 'bg-red-50 border-red-200 text-red-900'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    }`}
+                  >
+                    <p className="font-bold">
+                      {trainFeed?.data &&
+                      (trainFeed.data.Status === 2 ||
+                        trainFeed.data.AffectedSegments.length > 0)
+                        ? 'Train Service Alert Active'
+                        : 'MRT & LRT Lines Operating Normally'}
+                    </p>
+                    {trainFeed?.data?.Message?.[0]?.Content && (
+                      <p className="mt-1">{trainFeed.data.Message[0].Content}</p>
+                    )}
+                  </div>
+
+                  <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-52 overflow-y-auto">
+                    {(trafficFeed?.data?.length ?? 0) === 0 ? (
+                      <p className="p-4 text-xs text-slate-500">
+                        No active traffic incidents reported by LTA DataMall.
+                      </p>
+                    ) : (
+                      trafficFeed!.data!.slice(0, 8).map((inc, idx) => (
+                        <div key={`${inc.Type}-${idx}`} className="p-3 text-xs">
+                          <span className="font-semibold text-[#142333]">
+                            {inc.Type}
+                          </span>
+                          <p className="text-slate-600 mt-0.5">{inc.Message}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

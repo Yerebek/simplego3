@@ -1,21 +1,31 @@
 const LTA_BASE_URL = 'https://datamall2.mytransport.sg/ltaodataservice';
 const REQUEST_TIMEOUT_MS = 10_000;
 
-export interface ApiRequest {
-  method?: string;
-  query?: Record<string, unknown>;
+export const ALLOWED_ORIGINS = [
+  'https://enhancedversion2.vercel.app',
+];
+
+export function applyCorsHeaders(req, res) {
+  const originHeader = req.headers?.origin;
+  const origin = Array.isArray(originHeader) ? originHeader[0] : originHeader;
+
+  if (
+    origin &&
+    (ALLOWED_ORIGINS.includes(origin) ||
+      origin.endsWith('.vercel.app') ||
+      origin.endsWith('.run.app') ||
+      origin.startsWith('http://localhost:'))
+  ) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', 'https://enhancedversion2.vercel.app');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
-export interface ApiResponse {
-  status(code: number): ApiResponse;
-  json(body: unknown): unknown;
-  setHeader(name: string, value: string | readonly string[]): unknown;
-}
-
-export function getQueryParam(
-  req: ApiRequest,
-  ...keys: string[]
-): string | undefined {
+export function getQueryParam(req, ...keys) {
   const query = req.query ?? {};
   for (const key of keys) {
     const raw = query[key];
@@ -29,25 +39,28 @@ export function getQueryParam(
   return undefined;
 }
 
-export function ensureGetMethod(req: ApiRequest, res: ApiResponse): boolean {
+export function ensureGetMethod(req, res) {
+  applyCorsHeaders(req, res);
+
+  if (req.method && req.method.toUpperCase() === 'OPTIONS') {
+    res.status(204).json({});
+    return false;
+  }
+
   if (req.method && req.method.toUpperCase() !== 'GET') {
-    res.setHeader('Allow', 'GET');
+    res.setHeader('Allow', 'GET, OPTIONS');
     res.status(405).json({ error: 'Method not allowed. Use GET.' });
     return false;
   }
   return true;
 }
 
-export function getLtaAccountKey(): string | null {
+export function getLtaAccountKey() {
   const key = process.env.LTA_ACCOUNT_KEY?.trim();
   return key ? key : null;
 }
 
-export async function proxyLtaEndpoint(
-  endpointPath: 'v3/BusArrival' | 'TrafficIncidents' | 'TrainServiceAlerts',
-  params: Record<string, string | undefined>,
-  res: ApiResponse
-): Promise<void> {
+export async function proxyLtaEndpoint(endpointPath, params, res) {
   const accountKey = getLtaAccountKey();
   if (!accountKey) {
     res.status(503).json({

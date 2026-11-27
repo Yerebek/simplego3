@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { DiscussionEmbed } from 'disqus-react';
 import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  MessageSquare,
   Search,
   Play,
+  Send,
   X,
 } from 'lucide-react';
 import {
@@ -23,6 +24,7 @@ import {
   TICKET_OFFICE_STOCK,
 } from '../data/simplygoData';
 import { ResilientImage } from './ResilientImage';
+import { LiveJourneyHub } from './LiveJourneyHub';
 import {
   StockStatusIndicator,
   StockStatusLegend,
@@ -86,6 +88,22 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
   );
   const [selectedDesign, setSelectedDesign] =
     useState<CardCharmDesign | null>(null);
+  const [comments, setComments] = useState([
+    {
+      id: 'c-1',
+      author: 'Wei Ming',
+      time: '2 hours ago',
+      text: 'The ticket office stock indicator for Raffles Place and Dhoby Ghaut saved me a wasted trip looking for the Minions charm.',
+    },
+    {
+      id: 'c-2',
+      author: 'Nurul Huda',
+      time: 'Yesterday',
+      text: 'Auto Top-Up threshold settings in the SimplyGo app are super handy for daily East-West Line commutes.',
+    },
+  ]);
+  const [commentAuthor, setCommentAuthor] = useState('');
+  const [commentText, setCommentText] = useState('');
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
@@ -384,7 +402,10 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
         </div>
       </section>
 
-      {/* 2. Clean Tabbed Cards, Charms & Concession Showcase + Live Ticket Office Stock */}
+      {/* 2. Live Journey Readiness (Weather, Traffic/Train Alerts & Nearest Office) */}
+      <LiveJourneyHub onNavigate={onNavigate} />
+
+      {/* 3. Clean Tabbed Cards, Charms & Concession Showcase + Live Ticket Office Stock */}
       <section id="cards-charms-hub" className="py-12 lg:py-14 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
           {/* Header Row + Clean Category Switcher */}
@@ -827,15 +848,100 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
         </div>
       )}
 
-      <DiscussionEmbed
-        shortname='simplygo-uiux'
-        config={{
-          url: typeof window !== 'undefined' ? window.location.href : 'https://simplygo.com.sg/',
-          identifier: 'simplygo-home',
-          title: 'SimplyGo — Transit & Travel Card Platform',
-          language: 'en',
-        }}
-      />
+      {/* 5. Safe Native Commuter Discussion Section */}
+      <section className="py-10 lg:py-12 bg-slate-50 border-t border-slate-200/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#ebf2f9] flex items-center justify-center text-[#316aa1]">
+                <MessageSquare className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold tracking-tight text-[#142333]">
+                  Commuter Discussion
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Share tips on SimplyGo cards, charms, and daily transit routes
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-semibold text-slate-500 tabular-nums">
+              {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const text = commentText.trim();
+                if (!text) return;
+                const author = commentAuthor.trim() || 'Commuter';
+                setComments((prev) => [
+                  {
+                    id: `c-${Date.now()}`,
+                    author,
+                    time: 'Just now',
+                    text,
+                  },
+                  ...prev,
+                ]);
+                setCommentText('');
+              }}
+              className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 space-y-3"
+            >
+              <h3 className="text-sm font-bold text-[#142333]">
+                Leave a Comment
+              </h3>
+              <input
+                type="text"
+                value={commentAuthor}
+                onChange={(e) => setCommentAuthor(e.target.value)}
+                placeholder="Your name (optional)"
+                maxLength={60}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-[#316aa1]"
+                aria-label="Your name"
+              />
+              <textarea
+                rows={3}
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                placeholder="Share a transit tip or card feedback..."
+                maxLength={400}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-[#316aa1]"
+                aria-label="Comment text"
+              />
+              <button
+                type="submit"
+                disabled={!commentText.trim()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#316aa1] hover:bg-[#255582] disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Post Comment</span>
+              </button>
+            </form>
+
+            <div className="lg:col-span-7 space-y-3">
+              {comments.map((c) => (
+                <div
+                  key={c.id}
+                  className="bg-white border border-slate-200 rounded-2xl p-4 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#142333]">
+                      {c.author}
+                    </span>
+                    <span className="text-[11px] text-slate-400">{c.time}</span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    {c.text}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
